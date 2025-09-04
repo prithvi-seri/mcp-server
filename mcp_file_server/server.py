@@ -73,6 +73,17 @@ class FileMCPServer:
                 "Delete a directory and all its contents recursively from the documents folder"
             ),
         )
+        self.server.add_tool(
+            fn=self.read_pdf,
+            name="read_PDF",
+            description="Extract and read text content from PDF files in the documents folder",
+        )
+        self.server.add_tool(
+            fn=self.get_pdf_info,
+            name="get_PDF_info",
+            description="Get PDF metadata and information (title, author, pages, etc.)",
+        )
+
 
     def _validate_path(self, file_path: str) -> pathlib.Path:
         """Validate and return a safe path within the documents directory."""
@@ -546,6 +557,164 @@ class FileMCPServer:
                     TextContent(type="text", text=f"Error deleting directory: {str(e)}")
                 ]
             )
+
+    async def read_pdf(self, arguments: Dict[str, Any]) -> CallToolResult:
+        """Extract and read text content from PDF files."""
+        file_path = arguments["file_path"]
+        full_path = self._validate_path(file_path)
+
+        if not full_path.exists():
+            return CallToolResult(
+                content=[
+                    TextContent(type="text", text=f"PDF file not found: {file_path}")
+                ]
+            )
+
+        if not full_path.is_file():
+            return CallToolResult(
+                content=[
+                    TextContent(type="text", text=f"Path is not a file: {file_path}")
+                ]
+            )
+
+        # Check if it's actually a PDF
+        if not file_path.lower().endswith(".pdf"):
+            return CallToolResult(
+                content=[
+                    TextContent(type="text", text=f"File is not a PDF: {file_path}")
+                ]
+            )
+
+        try:
+            import pdfplumber
+
+            extracted_text = []
+            with pdfplumber.open(full_path) as pdf:
+                total_pages = len(pdf.pages)
+
+                for page_num, page in enumerate(pdf.pages, 1):
+                    page_text = page.extract_text()
+                    if page_text:
+                        extracted_text.append(f"--- Page {page_num} ---\n{page_text}")
+                    else:
+                        extracted_text.append(
+                            f"--- Page {page_num} ---\n[No text content found]"
+                        )
+
+            if not extracted_text:
+                return CallToolResult(
+                    content=[
+                        TextContent(
+                            type="text",
+                            text=f"No text content found in PDF: {file_path}",
+                        )
+                    ]
+                )
+
+            full_text = "\n\n".join(extracted_text)
+
+            return CallToolResult(
+                content=[
+                    TextContent(
+                        type="text",
+                        text=f"PDF content from {file_path} ({total_pages} pages):\n\n{full_text}",
+                    )
+                ]
+            )
+
+        except Exception as e:
+            return CallToolResult(
+                content=[TextContent(type="text", text=f"Error reading PDF: {str(e)}")]
+            )
+
+    async def get_pdf_info(self, arguments: Dict[str, Any]) -> CallToolResult:
+        """Get PDF metadata and information."""
+        file_path = arguments["file_path"]
+        full_path = self._validate_path(file_path)
+
+        if not full_path.exists():
+            return CallToolResult(
+                content=[
+                    TextContent(type="text", text=f"PDF file not found: {file_path}")
+                ]
+            )
+
+        if not full_path.is_file():
+            return CallToolResult(
+                content=[
+                    TextContent(type="text", text=f"Path is not a file: {file_path}")
+                ]
+            )
+
+        if not file_path.lower().endswith(".pdf"):
+            return CallToolResult(
+                content=[
+                    TextContent(type="text", text=f"File is not a PDF: {file_path}")
+                ]
+            )
+
+        try:
+            import pdfplumber
+            import PyPDF2
+
+            info = []
+            info.append(f"File: {file_path}")
+            info.append(f"Size: {full_path.stat().st_size:,} bytes")
+
+            # Get basic info with pdfplumber
+            with pdfplumber.open(full_path) as pdf:
+                info.append(f"Pages: {len(pdf.pages)}")
+
+            # Get metadata with PyPDF2
+            try:
+                with open(full_path, "rb") as file:
+                    pdf_reader = PyPDF2.PdfReader(file)
+                    metadata = pdf_reader.metadata
+
+                    if metadata:
+                        if metadata.title:
+                            info.append(f"Title: {metadata.title}")
+                        if metadata.author:
+                            info.append(f"Author: {metadata.author}")
+                        if metadata.subject:
+                            info.append(f"Subject: {metadata.subject}")
+                        if metadata.creator:
+                            info.append(f"Creator: {metadata.creator}")
+                        if metadata.producer:
+                            info.append(f"Producer: {metadata.producer}")
+                        if metadata.creation_date:
+                            info.append(f"Creation Date: {metadata.creation_date}")
+                        if metadata.modification_date:
+                            info.append(
+                                f"Modification Date: {metadata.modification_date}"
+                            )
+
+                    # Check if PDF is encrypted
+                    if pdf_reader.is_encrypted:
+                        info.append("Status: Encrypted (password protected)")
+                    else:
+                        info.append("Status: Not encrypted")
+
+            except Exception as e:
+                info.append(f"Metadata extraction error: {str(e)}")
+
+            return CallToolResult(
+                content=[
+                    TextContent(
+                        type="text",
+                        text="PDF Information:\n\n" + "\n".join(info),
+                    )
+                ]
+            )
+
+        except Exception as e:
+            return CallToolResult(
+                content=[
+                    TextContent(type="text", text=f"Error reading PDF info: {str(e)}")
+                ]
+            )
+
+
 
 
 async def main():

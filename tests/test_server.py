@@ -226,6 +226,55 @@ class TestAsyncFileOperations:
         finally:
             server_module.DOCUMENTS_DIR = original_docs_dir
 
+    async def test_read_pdf(self, server, tmp_path):
+        """Test reading PDF files."""
+        # Temporarily set the documents directory
+        import mcp_file_server.server as server_module
+
+        original_docs_dir = server_module.DOCUMENTS_DIR
+        docs_dir = tmp_path / "documents"
+        docs_dir.mkdir()
+        server_module.DOCUMENTS_DIR = docs_dir
+
+        try:
+            # Create a simple text file to test non-PDF handling
+            test_file = docs_dir / "test.txt"
+            test_file.write_text("This is not a PDF")
+
+            # Test that non-PDF files are rejected
+            result = await server.read_pdf({"file_path": "test.txt"})
+            assert "File is not a PDF" in result.content[0].text
+
+            # Test that non-existent files are handled
+            result = await server.read_pdf({"file_path": "nonexistent.pdf"})
+            assert "PDF file not found" in result.content[0].text
+
+        finally:
+            server_module.DOCUMENTS_DIR = original_docs_dir
+
+    async def test_get_pdf_info(self, server, tmp_path):
+        """Test getting PDF information."""
+        # Temporarily set the documents directory
+        import mcp_file_server.server as server_module
+
+        original_docs_dir = server_module.DOCUMENTS_DIR
+        docs_dir = tmp_path / "documents"
+        docs_dir.mkdir()
+        server_module.DOCUMENTS_DIR = docs_dir
+
+        try:
+            # Test that non-PDF files are rejected
+            test_file = docs_dir / "test.txt"
+            test_file.write_text("This is not a PDF")
+
+            result = await server.get_pdf_info({"file_path": "test.txt"})
+            assert "File is not a PDF" in result.content[0].text
+
+        finally:
+            server_module.DOCUMENTS_DIR = original_docs_dir
+
+
+
 
 if __name__ == "__main__":
     pytest.main([__file__])
